@@ -30,17 +30,18 @@ function getComputers($db, $params) {
         $bindings = [];
         
         if (isset($params['hostname'])) {
-            $where[] = "ae.hostname LIKE :hostname";
+            $where[] = "hostname LIKE :hostname";
             $bindings[':hostname'] = '%' . $params['hostname'] . '%';
         }
         
         $whereClause = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
         
-        // Buscar computadores únicos da tabela de atividades
+        // Lista de computadores e última atividade saem do índice
+        // (hostname, username, start_time); a contagem considera só o dia atual
         $sql = "SELECT 
-                    ae.hostname,
-                    ae.username,
-                    COALESCE(ma.last_activity, MAX(ae.start_time)) as last_activity,
+                    c.hostname,
+                    c.username,
+                    COALESCE(ma.last_activity, c.last_start) as last_activity,
                     COALESCE(TIMESTAMPDIFF(SECOND, ma.last_activity, NOW()), 999999) as seconds_since_last,
                     CASE 
                         -- Offline: sem snapshot de telas nos últimos 5 minutos
@@ -50,13 +51,22 @@ function getComputers($db, $params) {
                         -- Inativo: input > 60 segundos mas tem snapshot de telas
                         ELSE 'inactive'
                     END as status,
-                    COUNT(*) as total_activities
-                FROM activity_events ae
-                LEFT JOIN last_mouse_activity ma ON ae.hostname = ma.hostname AND ae.username = ma.username
-                LEFT JOIN windows_snapshot ws ON ae.hostname = ws.hostname AND ae.username = ws.username 
+                    COALESCE(hoje.total, 0) as activities_today
+                FROM (
+                    SELECT hostname, username, MAX(start_time) as last_start
+                    FROM activity_events
+                    $whereClause
+                    GROUP BY hostname, username
+                ) c
+                LEFT JOIN (
+                    SELECT hostname, username, COUNT(*) as total
+                    FROM activity_events
+                    WHERE start_time >= CURDATE()
+                    GROUP BY hostname, username
+                ) hoje ON hoje.hostname = c.hostname AND hoje.username = c.username
+                LEFT JOIN last_mouse_activity ma ON ma.hostname = c.hostname AND ma.username = c.username
+                LEFT JOIN windows_snapshot ws ON ws.hostname = c.hostname AND ws.username = c.username
                     AND ws.timestamp > DATE_SUB(NOW(), INTERVAL 5 MINUTE)
-                $whereClause
-                GROUP BY ae.hostname, ae.username, ma.last_activity, ws.timestamp
                 ORDER BY last_activity DESC";
         
         $stmt = $db->prepare($sql);

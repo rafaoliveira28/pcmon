@@ -3,14 +3,15 @@ import { Monitor, Activity, Clock, Users, User, Zap } from 'lucide-react';
 import StatCard from '../components/StatCard';
 import ActivityTable from '../components/ActivityTable';
 import ActivityChart from '../components/ActivityChart';
-import { windowActivityService, computerService, userService } from '../services/api';
+import { windowActivityService, computerService } from '../services/api';
 import axios from 'axios';
+import { format, subDays } from 'date-fns';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://pcmon.uniware.net.br:8090';
 
 const Dashboard = () => {
   const [activities, setActivities] = useState([]);
-  const [computers, setComputers] = useState([]);
-  const [activityStatus, setActivityStatus] = useState([]);
   const [userInactivityData, setUserInactivityData] = useState([]);
   const [topAppsData, setTopAppsData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,128 +27,124 @@ const Dashboard = () => {
     loadDashboardData();
   }, []);
 
-  const loadDashboardData = async () => {
+  // Cada bloco carrega de forma independente: uma consulta lenta ou com erro
+  // não impede os demais de aparecerem
+  const loadDashboardData = () => {
+    loadActivitiesAndStatus();
+    loadComputers();
+    loadInactivity();
+    loadTopApps();
+  };
+
+  const loadActivitiesAndStatus = async () => {
+    const statusPromise = computerService.getAllActivityStatus()
+      .catch(() => ({ success: false, data: [] }));
+
+    let recentActivities = [];
     try {
       setLoading(true);
-      
-      // Carregar últimas atividades (para contagem de apps ativos)
-      const activitiesResponse = await windowActivityService.getAll({ 
-        limit: 50,
-        page: 1 
-      });
-      
-      // Carregar computadores
-      const computersResponse = await computerService.getAll();
-      
-      // Carregar status de atividade em tempo real
-      const statusResponse = await computerService.getAllActivityStatus().catch(() => ({ success: false, data: [] }));
-      
-      // Carregar usuários
-      const usersResponse = await userService.getAll().catch(() => ({ success: false, data: [] }));
-      
-      if (activitiesResponse.success) {
-        setActivities(activitiesResponse.data);
+      const response = await windowActivityService.getAll({ limit: 50, page: 1 });
+
+      if (response.success) {
+        recentActivities = response.data;
+        setActivities(response.data);
         setStats(prev => ({
           ...prev,
-          totalActivities: activitiesResponse.pagination?.total || 0,
+          totalActivities: response.pagination?.total || 0,
         }));
       }
-      
-      if (computersResponse.success) {
-        setComputers(computersResponse.data);
-        const activeCount = computersResponse.data.filter(c => c.status === 'active').length;
-        setStats(prev => ({
-          ...prev,
-          totalComputers: computersResponse.data.length,
-          activeComputers: activeCount,
-        }));
-      }
-      
-      if (statusResponse.success && activitiesResponse.success) {
-        setActivityStatus(statusResponse.data);
-        // Contar usuários ativos (status = active)
-        const activeUsers = new Set(
-          statusResponse.data
-            .filter(s => s.status === 'active')
-            .map(s => s.username)
-        ).size;
-        
-        // Contar aplicativos únicos em uso agora (das últimas atividades de usuários ativos)
-        const activeUsersList = statusResponse.data
-          .filter(s => s.status === 'active')
-          .map(s => s.username);
-        
-        const activeApps = new Set(
-          activitiesResponse.data
-            .filter(a => activeUsersList.includes(a.username))
-            .map(a => a.executable)
-        ).size;
-        
-        setStats(prev => ({
-          ...prev,
-          activeUsers,
-          activeApps,
-        }));
-      }
-      
-      // Carregar dados de períodos de inatividade
-      try {
-        const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://pcmon.uniware.net.br:8090';
-        
-        // Buscar períodos INATIVOS
-        const inactivityResponse = await axios.get(`${API_BASE_URL}/api/activity-periods`, {
-          params: {
-            period_type: 'inactive',
-          }
-        });
-        
-        if (inactivityResponse.data.success) {
-          // Agregar tempo de inatividade por usuário
-          const inactivityByUser = {};
-          inactivityResponse.data.data.forEach(period => {
-            const key = period.username;
-            if (!inactivityByUser[key]) {
-              inactivityByUser[key] = 0;
-            }
-            inactivityByUser[key] += parseInt(period.duration_seconds) || 0;
-          });
-          
-          // Top 5 usuários com mais tempo inativo
-          const topInactive = Object.entries(inactivityByUser)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 5)
-            .map(([username, seconds]) => ({
-              name: username,
-              hours: parseFloat((seconds / 3600).toFixed(2)),
-            }));
-          
-          setUserInactivityData(topInactive);
-        }
-        
-        // Buscar Top 5 aplicativos por tempo de uso
-        const topAppsResponse = await axios.get(`${API_BASE_URL}/api/top-applications`, {
-          params: {
-            limit: 5
-          }
-        });
-        
-        if (topAppsResponse.data.success) {
-          const topApps = topAppsResponse.data.data.map(app => ({
-            name: app.executable.replace('.exe', '').substring(0, 15),
-            value: parseFloat((parseInt(app.total_seconds) / 3600).toFixed(2)), // Converter para horas
-            seconds: parseInt(app.total_seconds)
-          }));
-          
-          setTopAppsData(topApps);
-        }
-      } catch (error) {
-        console.error('Erro ao carregar dados de atividade/inatividade:', error);
-      }
-      
     } catch (error) {
-      console.error('Erro ao carregar dados:', error);
+      console.error('Erro ao carregar atividades:', error);
     } finally {
       setLoading(false);
+    }
+
+    const statusResponse = await statusPromise;
+    if (statusResponse.success) {
+      const activeUsers = new Set(
+        statusResponse.data
+          .filter(s => s.status === 'active')
+          .map(s => s.username)
+      );
+
+      // Aplicativos únicos nas últimas atividades de usuários ativos
+      const activeApps = new Set(
+        recentActivities
+          .filter(a => activeUsers.has(a.username))
+          .map(a => a.executable)
+      );
+
+      setStats(prev => ({
+        ...prev,
+        activeUsers: activeUsers.size,
+        activeApps: activeApps.size,
+      }));
+    }
+  };
+
+  const loadComputers = async () => {
+    try {
+      const response = await computerService.getAll();
+      if (response.success) {
+        setStats(prev => ({
+          ...prev,
+          totalComputers: response.data.length,
+          activeComputers: response.data.filter(c => c.status === 'active').length,
+        }));
+      }
+    } catch (error) {
+      console.error('Erro ao carregar computadores:', error);
+    }
+  };
+
+  const loadInactivity = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/api/activity-periods`, {
+        params: { period_type: 'inactive' }
+      });
+
+      if (response.data.success) {
+        // Agregar tempo de inatividade por usuário
+        const inactivityByUser = {};
+        response.data.data.forEach(period => {
+          inactivityByUser[period.username] =
+            (inactivityByUser[period.username] || 0) + (parseInt(period.duration_seconds) || 0);
+        });
+
+        // Top 5 usuários com mais tempo inativo
+        const topInactive = Object.entries(inactivityByUser)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([username, seconds]) => ({
+            name: username,
+            hours: parseFloat((seconds / 3600).toFixed(2)),
+          }));
+
+        setUserInactivityData(topInactive);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar inatividade:', error);
+    }
+  };
+
+  const loadTopApps = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/api/top-applications`, {
+        params: {
+          limit: 5,
+          startDate: format(subDays(new Date(), 6), 'yyyy-MM-dd')
+        }
+      });
+
+      if (response.data.success) {
+        setTopAppsData(response.data.data.map(app => ({
+          name: app.executable.replace('.exe', '').substring(0, 15),
+          value: parseFloat((parseInt(app.total_seconds) / 3600).toFixed(2)), // Converter para horas
+          seconds: parseInt(app.total_seconds)
+        })));
+      }
+    } catch (error) {
+      console.error('Erro ao carregar aplicativos:', error);
     }
   };
 
@@ -195,7 +192,7 @@ const Dashboard = () => {
       {/* Gráfico */}
       <div className="bg-white rounded-lg shadow-md p-6 mb-8">
         <h2 className="text-xl font-semibold text-gray-800 mb-4">
-          Top 5 Aplicativos por Tempo de Uso (horas)
+          Top 5 Aplicativos por Tempo de Uso (horas, últimos 7 dias)
         </h2>
         <ActivityChart data={chartData} type="bar" />
       </div>

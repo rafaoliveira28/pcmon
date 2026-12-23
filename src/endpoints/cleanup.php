@@ -39,54 +39,39 @@ function cleanupAll($db) {
     }
 }
 
-// Limpa dados mais antigos que 30 dias
+// Apaga em lotes, cada um com commit próprio, para não travar a gravação dos agentes
+function deleteInBatches($db, $table, $condition, $batchSize = 5000) {
+    $stmt = $db->prepare("DELETE FROM `$table` WHERE $condition LIMIT $batchSize");
+    $total = 0;
+    
+    do {
+        $stmt->execute();
+        $deleted = $stmt->rowCount();
+        $total += $deleted;
+    } while ($deleted === $batchSize);
+    
+    return $total;
+}
+
+// Limpa dados mais antigos que 7 dias
 function cleanupOldData($db) {
     try {
+        // A limpeza pode ser longa: não interromper se o navegador desconectar
+        set_time_limit(0);
+        ignore_user_abort(true);
+        
+        $conditions = [
+            'activity_events' => 'start_time < CURDATE() - INTERVAL 7 DAY',
+            'activity_periods' => 'start_time < CURDATE() - INTERVAL 7 DAY',
+            'daily_activity_summary' => 'date < CURDATE() - INTERVAL 7 DAY',
+            'last_mouse_activity' => 'last_activity < CURDATE() - INTERVAL 7 DAY',
+            'windows_snapshot' => 'timestamp < CURDATE() - INTERVAL 7 DAY'
+        ];
+        
         $deletedRows = [];
-        
-        $db->beginTransaction();
-        
-        // Limpar activity_events
-        $stmt = $db->prepare("
-            DELETE FROM activity_events 
-            WHERE start_time < DATE_SUB(NOW(), INTERVAL 7 DAY)
-        ");
-        $stmt->execute();
-        $deletedRows['activity_events'] = $stmt->rowCount();
-        
-        // Limpar activity_periods
-        $stmt = $db->prepare("
-            DELETE FROM activity_periods 
-            WHERE start_time < DATE_SUB(NOW(), INTERVAL 7 DAY)
-        ");
-        $stmt->execute();
-        $deletedRows['activity_periods'] = $stmt->rowCount();
-        
-        // Limpar daily_activity_summary
-        $stmt = $db->prepare("
-            DELETE FROM daily_activity_summary 
-            WHERE date < DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-        ");
-        $stmt->execute();
-        $deletedRows['daily_activity_summary'] = $stmt->rowCount();
-        
-        // Limpar last_mouse_activity
-        $stmt = $db->prepare("
-            DELETE FROM last_mouse_activity 
-            WHERE last_activity < DATE_SUB(NOW(), INTERVAL 7 DAY)
-        ");
-        $stmt->execute();
-        $deletedRows['last_mouse_activity'] = $stmt->rowCount();
-        
-        // Limpar windows_snapshot
-        $stmt = $db->prepare("
-            DELETE FROM windows_snapshot 
-            WHERE timestamp < DATE_SUB(NOW(), INTERVAL 7 DAY)
-        ");
-        $stmt->execute();
-        $deletedRows['windows_snapshot'] = $stmt->rowCount();
-        
-        $db->commit();
+        foreach ($conditions as $table => $condition) {
+            $deletedRows[$table] = deleteInBatches($db, $table, $condition);
+        }
         
         $totalDeleted = array_sum($deletedRows);
         
@@ -98,13 +83,6 @@ function cleanupOldData($db) {
         ];
         
     } catch (PDOException $e) {
-        try {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
-        } catch (Exception $rollbackEx) {
-            // Ignora erro de rollback
-        }
         http_response_code(500);
         return [
             'success' => false,

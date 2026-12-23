@@ -3,16 +3,16 @@
 // Listar todos os usuários únicos
 function getUsers($db, $params) {
     try {
+        // Só MIN/MAX: resolvido pelo índice (hostname, username, start_time)
+        // sem percorrer a tabela inteira
         $sql = "SELECT 
                     username,
                     hostname,
-                    COUNT(*) as total_activities,
-                    SUM(duration_seconds) as total_time_seconds,
                     MAX(start_time) as last_activity,
                     MIN(start_time) as first_activity
                 FROM activity_events
-                GROUP BY username, hostname
-                ORDER BY total_time_seconds DESC";
+                GROUP BY hostname, username
+                ORDER BY last_activity DESC";
         
         $stmt = $db->query($sql);
         $users = $stmt->fetchAll();
@@ -80,10 +80,10 @@ function getUserStats($db, $username) {
         // Filtro de data opcional
         $dateFilter = '';
         if (isset($_GET['date'])) {
-            $dateFilter = " AND DATE(start_time) = :date";
+            $dateFilter = " AND start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $_GET['date'];
         } elseif (isset($_GET['start_date']) && isset($_GET['end_date'])) {
-            $dateFilter = " AND DATE(start_time) BETWEEN :start_date AND :end_date";
+            $dateFilter = " AND start_time >= CAST(:start_date AS DATE) AND start_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':start_date'] = $_GET['start_date'];
             $bindings[':end_date'] = $_GET['end_date'];
         } else {
@@ -279,10 +279,10 @@ function getUserApplications($db, $username) {
         // Filtro de data
         $dateFilter = '';
         if (isset($_GET['date'])) {
-            $dateFilter = " AND DATE(start_time) = :date";
+            $dateFilter = " AND start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $_GET['date'];
         } elseif (isset($_GET['start_date']) && isset($_GET['end_date'])) {
-            $dateFilter = " AND DATE(start_time) BETWEEN :start_date AND :end_date";
+            $dateFilter = " AND start_time >= CAST(:start_date AS DATE) AND start_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':start_date'] = $_GET['start_date'];
             $bindings[':end_date'] = $_GET['end_date'];
         } else {
@@ -404,10 +404,10 @@ function getUserApplicationActivities($db, $username, $executable) {
         // Filtro de data
         $dateFilter = '';
         if (isset($_GET['date'])) {
-            $dateFilter = " AND DATE(start_time) = :date";
+            $dateFilter = " AND start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $_GET['date'];
         } elseif (isset($_GET['start_date']) && isset($_GET['end_date'])) {
-            $dateFilter = " AND DATE(start_time) BETWEEN :start_date AND :end_date";
+            $dateFilter = " AND start_time >= CAST(:start_date AS DATE) AND start_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':start_date'] = $_GET['start_date'];
             $bindings[':end_date'] = $_GET['end_date'];
         }
@@ -502,7 +502,7 @@ function compareUsers($db, $params) {
         $bindings = [];
         
         if (isset($params['date'])) {
-            $dateFilter = " WHERE DATE(start_time) = :date";
+            $dateFilter = " WHERE start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $params['date'];
         } else {
             $dateFilter = " WHERE start_time >= DATE_SUB(NOW(), INTERVAL 7 DAY)";

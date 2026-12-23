@@ -259,11 +259,11 @@ Detalhes de um computador específico
 
 ### Data Cleanup
 
-#### DELETE `/endpoints/cleanup.php/all`
-Remove TODOS os dados (TRUNCATE)
+#### DELETE `/api/cleanup/all`
+Remove TODOS os dados (TRUNCATE). Requer token de administrador
 
-#### DELETE `/endpoints/cleanup.php/old`
-Remove dados com mais de 30 dias
+#### DELETE `/api/cleanup/old`
+Remove, em lotes, dados com mais de 7 dias. Requer token de administrador
 
 ## 🔧 Configuração
 

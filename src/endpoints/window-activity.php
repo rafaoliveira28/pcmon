@@ -46,6 +46,7 @@ function createWindowActivity($db, $data) {
         ], 201);
         
     } catch (PDOException $e) {
+        error_log("Erro ao registrar atividade: " . $e->getMessage());
         jsonResponse([
             'success' => false,
             'message' => 'Erro ao registrar atividade',
@@ -76,18 +77,18 @@ function getWindowActivities($db, $params) {
         }
         
         if (isset($params['date'])) {
-            $where[] = "DATE(start_time) = :date";
+            $where[] = "start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $params['date'];
         }
         
         // Filtro de período de datas
         if (isset($params['startDate'])) {
-            $where[] = "DATE(start_time) >= :start_date";
+            $where[] = "start_time >= CAST(:start_date AS DATE)";
             $bindings[':start_date'] = $params['startDate'];
         }
         
         if (isset($params['endDate'])) {
-            $where[] = "DATE(start_time) <= :end_date";
+            $where[] = "start_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':end_date'] = $params['endDate'];
         }
         
@@ -122,16 +123,6 @@ function getWindowActivities($db, $params) {
         
         $whereClause = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
         
-        // Calcular totais de tempo (ativo/inativo)
-        $sqlStats = "SELECT 
-                        SUM(duration_seconds) as total_duration_seconds,
-                        COUNT(*) as total_activities
-                     FROM activity_events 
-                     $whereClause";
-        $stmtStats = $db->prepare($sqlStats);
-        $stmtStats->execute($bindings);
-        $stats = $stmtStats->fetch();
-        
         // Contar total
         $sqlCount = "SELECT COUNT(*) as total FROM activity_events $whereClause";
         $stmtCount = $db->prepare($sqlCount);
@@ -158,10 +149,6 @@ function getWindowActivities($db, $params) {
         jsonResponse([
             'success' => true,
             'data' => $activities,
-            'statistics' => [
-                'total_active_seconds' => (int)($stats['total_duration_seconds'] ?? 0),
-                'total_activities' => (int)($stats['total_activities'] ?? 0)
-            ],
             'pagination' => [
                 'page' => $page,
                 'limit' => $limit,
@@ -259,6 +246,7 @@ function updateWindowActivity($db, $id, $data) {
         ]);
         
     } catch (PDOException $e) {
+        error_log("Erro ao atualizar atividade: " . $e->getMessage());
         jsonResponse([
             'success' => false,
             'message' => 'Erro ao atualizar atividade',
@@ -291,18 +279,18 @@ function getActivityPeriodStatistics($db, $params) {
         }
         
         if (isset($params['date'])) {
-            $where[] = "DATE(start_time) = :date";
+            $where[] = "start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $params['date'];
         }
         
         // Filtro de período de datas
         if (isset($params['startDate'])) {
-            $where[] = "DATE(start_time) >= :start_date";
+            $where[] = "start_time >= CAST(:start_date AS DATE)";
             $bindings[':start_date'] = $params['startDate'];
         }
         
         if (isset($params['endDate'])) {
-            $where[] = "DATE(end_time) <= :end_date";
+            $where[] = "end_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':end_date'] = $params['endDate'];
         }
         

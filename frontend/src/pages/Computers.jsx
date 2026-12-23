@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Monitor, Circle, RefreshCw, Eye, X, Activity, Clock, TrendingUp, Maximize2, Trash2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -24,7 +24,13 @@ const Computers = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
+  // Evita empilhar atualizações automáticas quando a API está lenta
+  const requestInFlight = useRef(false);
+
   const loadComputers = useCallback(async (showLoading = true) => {
+    if (!showLoading && requestInFlight.current) return;
+    requestInFlight.current = true;
+
     try {
       if (showLoading) {
         setLoading(true);
@@ -39,6 +45,7 @@ const Computers = () => {
     } catch (error) {
       console.error('Erro ao carregar computadores:', error);
     } finally {
+      requestInFlight.current = false;
       if (showLoading) {
         setLoading(false);
       }
@@ -364,9 +371,9 @@ const Computers = () => {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Total de atividades:</span>
+                  <span className="text-gray-500">Atividades hoje:</span>
                   <span className="font-medium text-gray-900">
-                    {computer.total_activities}
+                    {computer.activities_today}
                   </span>
                 </div>
               </div>

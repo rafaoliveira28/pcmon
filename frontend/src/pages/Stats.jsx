@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw, Monitor, Users, Activity, Clock, TrendingUp, Zap, Eye, AlertCircle } from 'lucide-react';
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { format, startOfDay, subDays } from 'date-fns';
@@ -16,7 +16,13 @@ const Stats = () => {
   const [dateFilter, setDateFilter] = useState('today');
   const [customDate, setCustomDate] = useState(format(new Date(), 'yyyy-MM-dd'));
 
+  // Evita empilhar atualizações automáticas quando a API está lenta
+  const requestInFlight = useRef(false);
+
   const loadAllData = useCallback(async (showLoading = true) => {
+    if (!showLoading && requestInFlight.current) return;
+    requestInFlight.current = true;
+
     try {
       if (showLoading) {
         setLoading(true);
@@ -49,6 +55,7 @@ const Stats = () => {
     } catch (error) {
       console.error('Erro ao carregar dados:', error);
     } finally {
+      requestInFlight.current = false;
       if (showLoading) {
         setLoading(false);
       }

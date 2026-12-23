@@ -206,13 +206,17 @@ try {
     
     // Limpar todos os dados
     elseif ($path === 'api/cleanup/all' && $method === 'DELETE') {
+        require_once __DIR__ . '/middleware/auth.php';
+        requireAdmin($db);
         require_once __DIR__ . '/endpoints/cleanup.php';
         $result = cleanupAll($db);
         jsonResponse($result);
     }
     
-    // Limpar dados antigos (30 dias)
+    // Limpar dados antigos (7 dias)
     elseif ($path === 'api/cleanup/old' && $method === 'DELETE') {
+        require_once __DIR__ . '/middleware/auth.php';
+        requireAdmin($db);
         require_once __DIR__ . '/endpoints/cleanup.php';
         $result = cleanupOldData($db);
         jsonResponse($result);

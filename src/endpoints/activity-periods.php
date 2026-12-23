@@ -211,12 +211,12 @@ function getActivityPeriods($db, $params) {
         }
         
         if (isset($params['start_date'])) {
-            $where[] = "DATE(start_time) >= :start_date";
+            $where[] = "start_time >= CAST(:start_date AS DATE)";
             $bindings[':start_date'] = $params['start_date'];
         }
         
         if (isset($params['end_date'])) {
-            $where[] = "DATE(end_time) <= :end_date";
+            $where[] = "end_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':end_date'] = $params['end_date'];
         }
         

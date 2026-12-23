@@ -3,8 +3,6 @@ import { Settings as SettingsIcon, Users, Plus, Trash2, AlertTriangle } from 'lu
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://pcmon.uniware.net.br:8090';
-
 const Settings = () => {
   const { user: currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState('users');
@@ -160,18 +158,7 @@ const Settings = () => {
       setCleanupLoading(true);
       const endpoint = cleanupType === 'all' ? '/api/cleanup/all' : '/api/cleanup/old';
       
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-      
-      const data = await response.json();
+      const data = await api.delete(endpoint);
       
       if (data.success) {
         showMessage('success', data.message || 'Limpeza executada com sucesso');

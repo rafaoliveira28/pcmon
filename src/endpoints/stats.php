@@ -17,7 +17,7 @@ function getDailyStats($db, $params) {
         }
         
         if (isset($params['date'])) {
-            $where[] = "DATE(start_time) = :date";
+            $where[] = "start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $params['date'];
         } else {
             // Por padrão, últimos 7 dias
@@ -26,23 +26,29 @@ function getDailyStats($db, $params) {
         
         $whereClause = 'WHERE ' . implode(' AND ', $where);
         
-        // Calcular estatísticas diretamente da tabela de atividades
+        // Agrupa primeiro por aplicativo e depois por usuário/dia, para obter o
+        // aplicativo mais usado sem reler a tabela a cada linha do resultado
         $sql = "SELECT 
-                    DATE(start_time) as date,
+                    date,
                     hostname,
                     username,
-                    SUM(duration_seconds) as total_active_time_seconds,
-                    COUNT(DISTINCT executable) as total_applications,
-                    (SELECT executable FROM activity_events ae2 
-                     WHERE ae2.hostname = ae.hostname 
-                     AND ae2.username = ae.username 
-                     AND DATE(ae2.start_time) = DATE(ae.start_time)
-                     GROUP BY executable 
-                     ORDER BY COUNT(*) DESC 
-                     LIMIT 1) as most_used_app
-                FROM activity_events ae
-                $whereClause
-                GROUP BY DATE(start_time), hostname, username
+                    SUM(app_seconds) as total_active_time_seconds,
+                    SUM(app_count) as total_activities,
+                    COUNT(executable) as total_applications,
+                    SUBSTRING_INDEX(GROUP_CONCAT(executable ORDER BY app_count DESC SEPARATOR '|'), '|', 1) as most_used_app
+                FROM (
+                    SELECT 
+                        DATE(start_time) as date,
+                        hostname,
+                        username,
+                        executable,
+                        SUM(duration_seconds) as app_seconds,
+                        COUNT(*) as app_count
+                    FROM activity_events
+                    $whereClause
+                    GROUP BY DATE(start_time), hostname, username, executable
+                ) por_app
+                GROUP BY date, hostname, username
                 ORDER BY date DESC";
         
         $stmt = $db->prepare($sql);
@@ -82,7 +88,7 @@ function getRealTimeStats($db, $params) {
         }
         
         if (isset($params['date'])) {
-            $where[] = "DATE(start_time) = :date";
+            $where[] = "start_time >= CAST(:date AS DATE) AND start_time < CAST(:date AS DATE) + INTERVAL 1 DAY";
             $bindings[':date'] = $params['date'];
         } else {
             $where[] = "DATE(start_time) = CURDATE()";

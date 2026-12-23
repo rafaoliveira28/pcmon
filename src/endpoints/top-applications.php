@@ -7,12 +7,12 @@ function getTopApplications($db, $params) {
         
         // Filtros de data
         if (isset($params['startDate']) && !empty($params['startDate'])) {
-            $where[] = "DATE(start_time) >= :start_date";
+            $where[] = "start_time >= CAST(:start_date AS DATE)";
             $bindings[':start_date'] = $params['startDate'];
         }
         
         if (isset($params['endDate']) && !empty($params['endDate'])) {
-            $where[] = "DATE(start_time) <= :end_date";
+            $where[] = "start_time < CAST(:end_date AS DATE) + INTERVAL 1 DAY";
             $bindings[':end_date'] = $params['endDate'];
         }
         
