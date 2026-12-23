@@ -265,6 +265,10 @@ Remove TODOS os dados (TRUNCATE). Requer token de administrador
 #### DELETE `/api/cleanup/old`
 Remove, em lotes, dados com mais de 7 dias. Requer token de administrador
 
+#### Limpeza automática
+`scripts/limpeza-semanal.sh` faz a mesma limpeza de 7 dias pelo crontab do servidor,
+aos domingos às 03:00 (Brasília). Log em `/var/log/pcmon-limpeza.log`.
+
 ## 🔧 Configuração
 
 ### Backend (config/database.php)
